@@ -277,6 +277,11 @@ SDDP.ImportanceSamplingForwardPass
 SDDP.LoggingForwardPass
 ```
 
+## `CycleForwardPass`
+```@docs
+SDDP.CycleForwardPass
+```
+
 ## `AbstractRiskMeasure`
 ```@docs
 SDDP.AbstractRiskMeasure
