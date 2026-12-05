@@ -814,7 +814,7 @@ function solve_all_children(
                     push!(items.duals, items.duals[sol_index])
                     push!(items.supports, items.supports[sol_index])
                     push!(items.nodes, child_node.index)
-                    push!(items.probability, items.probability[sol_index])
+                    push!(items.probability, child.probability * noise.probability)
                     push!(items.objectives, items.objectives[sol_index])
                     push!(items.belief, belief)
                 else
