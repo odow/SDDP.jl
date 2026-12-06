@@ -21,7 +21,6 @@ function runtests()
     return
 end
 
-
 function test_belief_transition_probabilities()
     graph = SDDP.MarkovianGraph([
         [0.5 0.5],
@@ -62,8 +61,6 @@ function test_belief_transition_probabilities()
     @test isapprox(SDDP.calculate_bound(model), 5.0; atol = 1e-6, rtol = 0.0)
     return
 end
-
-
 
 function test_to_nodal_forms()
     model = SDDP.PolicyGraph(
