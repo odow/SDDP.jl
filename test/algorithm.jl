@@ -22,10 +22,7 @@ function runtests()
 end
 
 function test_belief_transition_probabilities()
-    graph = SDDP.MarkovianGraph([
-        [0.5 0.5],
-        [0.9 0.1; 0.1 0.9],
-    ])
+    graph = SDDP.MarkovianGraph([[0.5 0.5], [0.9 0.1; 0.1 0.9]])
     for t in 1:2
         SDDP.add_ambiguity_set(graph, [(t, 1), (t, 2)], 10.0)
     end
