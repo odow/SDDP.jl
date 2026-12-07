@@ -21,6 +21,44 @@ function runtests()
     return
 end
 
+function test_belief_transition_probabilities()
+    graph = SDDP.MarkovianGraph([[0.5 0.5], [0.9 0.1; 0.1 0.9]])
+    for t in 1:2
+        SDDP.add_ambiguity_set(graph, [(t, 1), (t, 2)], 10.0)
+    end
+    model = SDDP.PolicyGraph(
+        graph;
+        sense = :Min,
+        lower_bound = 0.0,
+        optimizer = HiGHS.Optimizer,
+    ) do sp, node
+        t, regime = node
+        @variable(sp, 0 <= x <= 1, SDDP.State, initial_value = 0.0)
+        @constraint(sp, x.out == x.in)
+        if t == 1
+            @stageobjective(sp, 0.0)
+        else
+            @variable(sp, cost)
+            probabilities = regime == 1 ? [0.8, 0.2] : [0.2, 0.8]
+            SDDP.parameterize(sp, [0.0, 10.0], probabilities) do omega
+                JuMP.fix(cost, omega; force = true)
+                return
+            end
+            @stageobjective(sp, cost)
+        end
+        return
+    end
+    SDDP.train(
+        model;
+        iteration_limit = 5,
+        print_level = 0,
+        cut_type = SDDP.SINGLE_CUT,
+    )
+    # The analytical expected cost is 0.5 * 2 + 0.5 * 8 = 5.
+    @test isapprox(SDDP.calculate_bound(model), 5.0; atol = 1e-6, rtol = 0.0)
+    return
+end
+
 function test_to_nodal_forms()
     model = SDDP.PolicyGraph(
         SDDP.LinearGraph(2);
