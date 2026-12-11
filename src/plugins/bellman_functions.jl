@@ -11,6 +11,28 @@ mutable struct Cut
     belief_y::Union{Nothing,Dict{T,Float64} where {T}}
     non_dominated_count::Int
     constraint_ref::Union{Nothing,JuMP.ConstraintRef}
+    # The position of the cut in `ConvexApproximation.cuts`, or `0` if the cut
+    # is not managed by cut selection.
+    index::Int
+end
+
+function Cut(
+    intercept::Float64,
+    coefficients::Dict{Symbol,Float64},
+    obj_y,
+    belief_y,
+    non_dominated_count::Int,
+    constraint_ref,
+)
+    return Cut(
+        intercept,
+        coefficients,
+        obj_y,
+        belief_y,
+        non_dominated_count,
+        constraint_ref,
+        0,
+    )
 end
 
 mutable struct SampledState
@@ -29,8 +51,18 @@ mutable struct ConvexApproximation
     # Storage for cut selection
     cuts::Vector{Cut}
     sampled_states::Vector{SampledState}
+    # Cuts that are in the model but are no longer non-dominated. They are
+    # deleted once there are at least `deletion_minimum` of them.
     cuts_to_be_deleted::Vector{Cut}
     deletion_minimum::Int
+    # Dense copies of `cuts[i].coefficients` and `sampled_states[j].state`,
+    # stored column-wise in the order of `state_keys`. Cut selection evaluates
+    # every cut at every sampled state, so this avoids a dictionary lookup per
+    # coefficient. They are rebuilt if `cuts` or `sampled_states` are modified
+    # outside `_cut_selection_update`.
+    state_keys::Vector{Symbol}
+    cut_coefficients::Vector{Float64}
+    sampled_points::Vector{Float64}
 
     function ConvexApproximation(
         theta::JuMP.VariableRef,
@@ -48,6 +80,9 @@ mutable struct ConvexApproximation
             SampledState[],
             Cut[],
             deletion_minimum,
+            Symbol[],
+            Float64[],
+            Float64[],
         )
     end
 end
@@ -67,34 +102,53 @@ function _add_cut(
         θᵏ -= πᵏ[key] * x
     end
     cut = Cut(θᵏ, πᵏ, obj_y, belief_y, 1, nothing)
-    _add_cut_constraint_to_model(V, cut)
+    is_minimization = _is_minimization(V)
+    _add_cut_constraint_to_model(V, cut, is_minimization)
     if cut_selection
-        _cut_selection_update(V, cut, xᵏ)
+        _cut_selection_update(V, cut, xᵏ, is_minimization)
     end
     return
 end
 
-function _add_cut_constraint_to_model(V::ConvexApproximation, cut::Cut)
+function _is_minimization(V::ConvexApproximation)
     model = JuMP.owner_model(V.theta)
-    yᵀμ = JuMP.AffExpr(0.0)
+    return JuMP.objective_sense(model) == MOI.MIN_SENSE
+end
+
+function _add_cut_constraint_to_model(
+    V::ConvexApproximation,
+    cut::Cut,
+    is_minimization::Bool = _is_minimization(V),
+)
+    model = JuMP.owner_model(V.theta)
+    # Build `θ + yᵀμ - πᵀx` directly. This creates the same terms, in the same
+    # order, as the equivalent `@expression`, without the macro overhead.
+    expr = JuMP.AffExpr(0.0)
+    JuMP.add_to_expression!(expr, 1.0, V.theta)
     if V.objective_states !== nothing
         for (y, μ) in zip(cut.obj_y, V.objective_states)
-            JuMP.add_to_expression!(yᵀμ, y, μ)
+            JuMP.add_to_expression!(expr, y, μ)
         end
     end
     if V.belief_states !== nothing
         for (k, μ) in V.belief_states
-            JuMP.add_to_expression!(yᵀμ, cut.belief_y[k], μ)
+            JuMP.add_to_expression!(expr, cut.belief_y[k], μ)
         end
     end
-    expr = @expression(
-        model,
-        V.theta + yᵀμ - sum(cut.coefficients[i] * x for (i, x) in V.states)
-    )
-    cut.constraint_ref = if JuMP.objective_sense(model) == MOI.MIN_SENSE
-        @constraint(model, expr >= cut.intercept)
+    for (i, x) in V.states
+        JuMP.add_to_expression!(expr, -cut.coefficients[i], x)
+    end
+    set = if is_minimization
+        MOI.GreaterThan(cut.intercept)
     else
-        @constraint(model, expr <= cut.intercept)
+        MOI.LessThan(cut.intercept)
+    end
+    cut.constraint_ref =
+        JuMP.add_constraint(model, JuMP.ScalarConstraint(expr, set))
+    if cut.index > 0 && cut.non_dominated_count < 1
+        # For example, `add_all_cuts` adds back a dominated cut. Cut selection
+        # will delete it again.
+        push!(V.cuts_to_be_deleted, cut)
     end
     return
 end
@@ -117,72 +171,249 @@ function _dominates(candidate, incumbent, minimization::Bool)
     return minimization ? candidate >= incumbent : candidate <= incumbent
 end
 
-function _cut_selection_update(
+function _push_dense!(
+    out::Vector{Float64},
+    keys::Vector{Symbol},
+    d::Dict{Symbol,Float64},
+)
+    for key in keys
+        push!(out, get(d, key, 0.0))
+    end
+    return
+end
+
+# Rebuild the dense storage from `V.cuts` and `V.sampled_states`. The order of
+# `state_keys` follows the coefficients of the first cut, so that the heights
+# are summed in the same order as `_eval_height`.
+function _rebuild_cut_selection_cache!(
+    V::ConvexApproximation,
+    extra::Dict{Symbol,Float64}...,
+)
+    keys = Symbol[]
+    seen = Set{Symbol}()
+    for d in Iterators.flatten((
+        (c.coefficients for c in V.cuts),
+        (s.state for s in V.sampled_states),
+        extra,
+    ))
+        for key in Base.keys(d)
+            if !(key in seen)
+                push!(seen, key)
+                push!(keys, key)
+            end
+        end
+    end
+    V.state_keys = keys
+    empty!(V.cut_coefficients)
+    empty!(V.sampled_points)
+    for (i, cut) in enumerate(V.cuts)
+        cut.index = i
+        _push_dense!(V.cut_coefficients, keys, cut.coefficients)
+    end
+    for state in V.sampled_states
+        _push_dense!(V.sampled_points, keys, state.state)
+    end
+    empty!(V.cuts_to_be_deleted)
+    for cut in V.cuts
+        if cut.non_dominated_count < 1 && cut.constraint_ref !== nothing
+            push!(V.cuts_to_be_deleted, cut)
+        end
+    end
+    return
+end
+
+function _has_same_keys(keys::Vector{Symbol}, d::Dict{Symbol,Float64})
+    if length(d) != length(keys)
+        return false
+    end
+    for key in keys
+        if !haskey(d, key)
+            return false
+        end
+    end
+    return true
+end
+
+function _sync_cut_selection_cache!(
     V::ConvexApproximation,
     cut::Cut,
     state::Dict{Symbol,Float64},
 )
+    n = length(V.state_keys)
+    in_sync =
+        length(V.cut_coefficients) == n * length(V.cuts) &&
+        length(V.sampled_points) == n * length(V.sampled_states) &&
+        (isempty(V.cuts) || V.cuts[end].index == length(V.cuts))
+    if !in_sync ||
+       !_has_same_keys(V.state_keys, cut.coefficients) ||
+       !_has_same_keys(V.state_keys, state)
+        _rebuild_cut_selection_cache!(V, cut.coefficients, state)
+    end
+    return
+end
+
+# The height of the cut whose coefficients start after `offset_c` in
+# `coefficients`, evaluated at the point that starts after `offset_x` in
+# `points`. Summed in the same order as `_eval_height`.
+function _dense_height(
+    intercept::Float64,
+    coefficients::Vector{Float64},
+    offset_c::Int,
+    points::Vector{Float64},
+    offset_x::Int,
+    n::Int,
+)
+    height = intercept
+    @inbounds for k in 1:n
+        height += coefficients[offset_c+k] * points[offset_x+k]
+    end
+    return height
+end
+
+function _decrement_non_dominated_count(V::ConvexApproximation, cut::Cut)
+    cut.non_dominated_count -= 1
+    if cut.non_dominated_count < 1 && cut.constraint_ref !== nothing
+        push!(V.cuts_to_be_deleted, cut)
+    end
+    return
+end
+
+function _same_concave_point(a_obj_y, a_belief_y, b_obj_y, b_belief_y)
+    return a_obj_y == b_obj_y && a_belief_y == b_belief_y
+end
+
+function _cut_selection_update(
+    V::ConvexApproximation,
+    cut::Cut,
+    state::Dict{Symbol,Float64},
+    is_minimization::Bool = _is_minimization(V),
+)
     model = JuMP.owner_model(V.theta)
-    is_minimization = JuMP.objective_sense(model) == MOI.MIN_SENSE
+    # Without objective or belief states, every cut and sampled state is at
+    # the same point in the concave space.
+    check_concave =
+        V.objective_states !== nothing || V.belief_states !== nothing
+    _sync_cut_selection_cache!(V, cut, state)
+    n = length(V.state_keys)
+    num_cuts, num_states = length(V.cuts), length(V.sampled_states)
+    cut.index = num_cuts + 1
+    _push_dense!(V.cut_coefficients, V.state_keys, cut.coefficients)
+    _push_dense!(V.sampled_points, V.state_keys, state)
+    coefficients, points = V.cut_coefficients, V.sampled_points
+    offset_new_cut, offset_new_point = n * num_cuts, n * num_states
     sampled_state = SampledState(state, cut.obj_y, cut.belief_y, cut, NaN)
-    sampled_state.best_objective = _eval_height(cut, sampled_state)
+    sampled_state.best_objective = _dense_height(
+        cut.intercept,
+        coefficients,
+        offset_new_cut,
+        points,
+        offset_new_point,
+        n,
+    )
     # Loop through previously sampled states and compare the height of the most
     # recent cut against the current best. If this new cut is an improvement,
     # store this one instead.
-    for old_state in V.sampled_states
+    for (j, old_state) in enumerate(V.sampled_states)
         # Only compute cut selection at same points in concave space.
-        if old_state.obj_y != cut.obj_y || old_state.belief_y != cut.belief_y
+        if check_concave &&
+           !_same_concave_point(
+            old_state.obj_y,
+            old_state.belief_y,
+            cut.obj_y,
+            cut.belief_y,
+        )
             continue
         end
-        height = _eval_height(cut, old_state)
+        height = _dense_height(
+            cut.intercept,
+            coefficients,
+            offset_new_cut,
+            points,
+            n * (j - 1),
+            n,
+        )
         if _dominates(height, old_state.best_objective, is_minimization)
-            old_state.dominating_cut.non_dominated_count -= 1
+            _decrement_non_dominated_count(V, old_state.dominating_cut)
             cut.non_dominated_count += 1
             old_state.dominating_cut = cut
             old_state.best_objective = height
         end
     end
     push!(V.sampled_states, sampled_state)
-    # Now loop through previously discovered cuts and compare their height at
-    # `sampled_state`. If a cut is an improvement, add it to a queue to be
-    # added.
-    for old_cut in V.cuts
+    # Now loop through the cuts not currently in the model and find the best at
+    # `sampled_state`. Ties go to the later cut. Only the best one is added
+    # back to the model: adding each improvement as it is found would add rows
+    # that a later cut immediately displaces.
+    best_cut, best_height = nothing, sampled_state.best_objective
+    for (i, old_cut) in enumerate(V.cuts)
         if old_cut.constraint_ref !== nothing
             # We only care about cuts not currently in the model.
             continue
-        elseif old_cut.obj_y != sampled_state.obj_y
-            # Only compute cut selection at same points in objective space.
-            continue
-        elseif old_cut.belief_y != sampled_state.belief_y
-            # Only compute cut selection at same points in belief space.
+        elseif check_concave &&
+               !_same_concave_point(
+            old_cut.obj_y,
+            old_cut.belief_y,
+            sampled_state.obj_y,
+            sampled_state.belief_y,
+        )
+            # Only compute cut selection at same points in concave space.
             continue
         end
-        height = _eval_height(old_cut, sampled_state)
-        if _dominates(height, sampled_state.best_objective, is_minimization)
-            sampled_state.dominating_cut.non_dominated_count -= 1
-            old_cut.non_dominated_count += 1
-            sampled_state.dominating_cut = old_cut
-            sampled_state.best_objective = height
-            _add_cut_constraint_to_model(V, old_cut)
+        height = _dense_height(
+            old_cut.intercept,
+            coefficients,
+            n * (i - 1),
+            points,
+            offset_new_point,
+            n,
+        )
+        if _dominates(height, best_height, is_minimization)
+            best_cut, best_height = old_cut, height
         end
+    end
+    if best_cut !== nothing
+        _decrement_non_dominated_count(V, sampled_state.dominating_cut)
+        best_cut.non_dominated_count += 1
+        sampled_state.dominating_cut = best_cut
+        sampled_state.best_objective = best_height
+        _add_cut_constraint_to_model(V, best_cut, is_minimization)
     end
     push!(V.cuts, cut)
-    # Delete cuts that need to be deleted.
-    for cut in V.cuts
-        if cut.non_dominated_count < 1
-            if cut.constraint_ref !== nothing
-                push!(V.cuts_to_be_deleted, cut)
-            end
+    # Delete cuts that need to be deleted. `cuts_to_be_deleted` may contain
+    # duplicates, and cuts that have since been re-added to the selection.
+    pending = V.cuts_to_be_deleted
+    filter!(pending) do c
+        return c.index > 0 &&
+               c.non_dominated_count < 1 &&
+               c.constraint_ref !== nothing
+    end
+    unique!(pending)
+    sort!(pending; by = c -> c.index)
+    if length(pending) >= V.deletion_minimum
+        _delete_cut_constraints(model, pending)
+        for c in pending
+            c.constraint_ref = nothing
+            c.non_dominated_count = 0
+        end
+        empty!(pending)
+    end
+    return
+end
+
+function _delete_cut_constraints(model::JuMP.AbstractModel, cuts::Vector{Cut})
+    if isempty(cuts)
+        return
+    end
+    R = typeof(first(cuts).constraint_ref)
+    if length(cuts) > 1 && all(c -> c.constraint_ref isa R, cuts)
+        # Delete all rows in one call to the solver.
+        refs = R[c.constraint_ref for c in cuts]
+        JuMP.delete(model, refs)
+    else
+        for c in cuts
+            JuMP.delete(model, c.constraint_ref)
         end
     end
-    if length(V.cuts_to_be_deleted) >= V.deletion_minimum
-        for cut in V.cuts_to_be_deleted
-            JuMP.delete(model, cut.constraint_ref)
-            cut.constraint_ref = nothing
-            cut.non_dominated_count = 0
-        end
-    end
-    empty!(V.cuts_to_be_deleted)
     return
 end
 

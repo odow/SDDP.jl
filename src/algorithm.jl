@@ -705,21 +705,33 @@ function backward_pass(
                 items.objectives,
             )
             push!(cuts[node_index], new_cuts)
-            if options.refine_at_similar_nodes
+            if options.refine_at_similar_nodes &&
+               !isempty(options.similar_children[node_index])
                 # Refine the bellman function at other nodes with the same
                 # children, e.g., in the same stage of a Markovian policy graph.
+                #
+                # The slot of each item's child, and the probability of each
+                # item's noise, are the same for every other node, so compute
+                # them once.
+                slots, child_slot, noise_probability =
+                    _similar_node_items(items)
+                transition = zeros(length(slots))
                 for other_index in options.similar_children[node_index]
                     copied_probability = similar(items.probability)
                     other_node = model[other_index]
-                    # Need to check that every child of other_node is in this
-                    # list
-                    other_children = Set(c.term for c in other_node.children)
-                    # The order of setdiff(A, B) matters.
-                    @assert isempty(setdiff(other_children, Set(items.nodes)))
-                    for (idx, child_index) in enumerate(items.nodes)
+                    # Fill `transition` with Φ[other_index, child]. Need to
+                    # check that every child of other_node is in this list.
+                    # Where a child appears twice, the last arc wins, as in
+                    # `build_Φ`.
+                    fill!(transition, 0.0)
+                    for child in other_node.children
+                        slot = get(slots, child.term, 0)
+                        @assert slot > 0
+                        transition[slot] = child.probability
+                    end
+                    for idx in eachindex(copied_probability)
                         copied_probability[idx] =
-                            get(options.Φ, (other_index, child_index), 0.0) *
-                            items.supports[idx].probability
+                            transition[child_slot[idx]] * noise_probability[idx]
                     end
                     new_cuts = refine_bellman_function(
                         model,
@@ -760,6 +772,20 @@ struct BackwardPassItems{T,U}
             Float64[],
         )
     end
+end
+
+# Internal function: used by `backward_pass` when refining at similar nodes.
+# Returns a map from each distinct child in `items.nodes` to a slot, the slot of
+# each item, and the probability of each item's noise.
+function _similar_node_items(items::BackwardPassItems{T}) where {T}
+    slots = Dict{T,Int}()
+    child_slot = Vector{Int}(undef, length(items.nodes))
+    for (idx, child) in enumerate(items.nodes)
+        child_slot[idx] = get!(slots, child, length(slots) + 1)
+    end
+    noise_probability =
+        Float64[support.probability for support in items.supports]
+    return slots, child_slot, noise_probability
 end
 
 function solve_all_children(
