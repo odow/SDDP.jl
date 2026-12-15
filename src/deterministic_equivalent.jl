@@ -151,13 +151,10 @@ function add_scenario_to_ef(
         end
     end
     # Add objective:
-    current = JuMP.objective_function(model)
     subproblem_objective =
         copy_and_replace_variables(node.stage_objective, var_src_to_dest)
-    JuMP.set_objective_function(
-        model,
-        current + child.probability * subproblem_objective,
-    )
+    model[:objective] =
+        _add!(model[:objective], child.probability, subproblem_objective)
     # Add state variables to child.states:
     for (key, state) in node.states
         child.states[key] =
@@ -169,6 +166,12 @@ function add_scenario_to_ef(
     end
     return
 end
+
+function _add!(f::JuMP.GenericAffExpr, c::Real, g::JuMP.GenericAffExpr)
+    return JuMP.add_to_expression!(f, c, g)
+end
+
+_add!(f, c, g) = f + c * g
 
 function add_linking_constraints(
     model::JuMP.Model,
@@ -233,10 +236,11 @@ function deterministic_equivalent(
     end
     # Step 2: create a extensive-form JuMP model and add subproblems.
     model = optimizer === nothing ? JuMP.Model() : JuMP.Model(optimizer)
-    set_objective_sense(model, pg.objective_sense)
+    model[:objective] = zero(T)
     for child in tree.children
         add_scenario_to_ef(model, child, check_time_limit)
     end
+    JuMP.@objective(model, pg.objective_sense, model[:objective])
     # Step 3: add linking constraints between the nodes in the scenario tree.
     for child in tree.children
         add_linking_constraints(model, child, check_time_limit)
