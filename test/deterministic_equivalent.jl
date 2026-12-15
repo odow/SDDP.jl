@@ -310,7 +310,7 @@ function test_deterministic_equivalent_linear_scaling_time()
         @variable(sp, w)
         @constraint(sp, s.out == s.in + w - r - spill)
         SDDP.parameterize(sp, [5.0, 10.0, 16.0], [0.3, 0.4, 0.3]) do ω
-            JuMP.fix(w, ω)
+            return JuMP.fix(w, ω)
         end
         @stageobjective(sp, 50 * r)
     end
