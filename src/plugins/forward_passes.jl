@@ -540,3 +540,160 @@ function forward_pass(
     end
     return ret
 end
+
+"""
+    CycleForwardPass(; max_depth::Int = 0)
+
+A forward pass for cyclic policy graphs that continues each trajectory across
+iterations, instead of restarting from the root node every iteration.
+
+Each call to `forward_pass` resumes a trajectory from where a previous call
+stopped, or starts a new trajectory from the root node with the initial state
+if there is no trajectory to resume. It then walks the graph, sampling noise
+terms and children from the in-sample distribution, until either:
+
+ 1. the trajectory terminates: with probability `1 - sum(child probabilities)`,
+    or at a node with no children;
+ 2. the next node has already been visited in this call (a cycle is detected);
+    or
+ 3. `max_depth > 0` nodes have been visited in this call.
+
+In cases 2 and 3, the trajectory (the next node and the incoming state) is
+stored, and the backward pass of this iteration adds cuts at the nodes that
+were visited ("around the loop"). A later iteration continues the trajectory
+from where it stopped.
+
+Short passes add cuts frequently, and the stored trajectories mean that the
+trial points come from long simulations of the policy rather than from the
+first stages of the graph.
+
+## Simulation value
+
+The cumulative stage objective is tracked over the whole trajectory, across
+iterations. The iteration in which a trajectory terminates reports the total
+cost of the trajectory as its simulation value. All other iterations report
+`NaN`.
+
+## Parallel schemes
+
+With [`Threaded`](@ref), each thread resumes one of the stored trajectories, so
+there are about as many live trajectories as threads. With [`Asynchronous`](@ref),
+each worker has its own copy of the forward pass and its own trajectories.
+
+## Limitations
+
+This forward pass ignores the `sampling_scheme` argument of [`train`](@ref) and
+always samples from the in-sample distribution. Objective states and belief
+states are not supported.
+
+The stored trajectories persist across calls to [`train`](@ref) with the same
+`CycleForwardPass` object.
+
+## References
+
+The idea of continuing the forward pass from where the previous one stopped is
+from:
+
+Ju, C., and Lan, G. (2023). Dual dynamic programming for stochastic programs
+over an infinite horizon. https://arxiv.org/abs/2303.02024
+
+## Example
+
+```julia
+SDDP.train(model; forward_pass = SDDP.CycleForwardPass())
+SDDP.train(model; forward_pass = SDDP.CycleForwardPass(; max_depth = 13))
+```
+"""
+mutable struct CycleForwardPass <: AbstractForwardPass
+    max_depth::Int
+    # Each element is (node index, incoming state, cumulative cost so far).
+    trajectories::Vector{Tuple{Any,Dict{Symbol,Float64},Float64}}
+    lock::ReentrantLock
+
+    function CycleForwardPass(; max_depth::Int = 0)
+        @assert max_depth >= 0
+        return new(
+            max_depth,
+            Tuple{Any,Dict{Symbol,Float64},Float64}[],
+            ReentrantLock(),
+        )
+    end
+end
+
+function forward_pass(
+    model::PolicyGraph{T},
+    options::Options,
+    pass::CycleForwardPass,
+) where {T}
+    if !isempty(model.belief_partition)
+        error("CycleForwardPass does not support belief states.")
+    end
+    node_index, incoming_state_value, cumulative_value = lock(pass.lock) do
+        if isempty(pass.trajectories)
+            return (
+                sample_noise(model.root_children)::T,
+                copy(options.initial_state),
+                0.0,
+            )
+        end
+        return popat!(pass.trajectories, rand(1:length(pass.trajectories)))
+    end
+    scenario_path = Tuple{T,Any}[]
+    sampled_states = Dict{Symbol,Float64}[]
+    visited = Set{T}()
+    terminated = false
+    while true
+        node = model[node_index]
+        if node.objective_state !== nothing
+            error("CycleForwardPass does not support objective states.")
+        end
+        noise = sample_noise(node.noise_terms)
+        push!(scenario_path, (node_index, noise))
+        push!(visited, node_index)
+        lock(node.lock)
+        try
+            subproblem_results = solve_subproblem(
+                model,
+                node,
+                incoming_state_value,
+                noise,
+                scenario_path;
+                duality_handler = nothing,
+            )
+            cumulative_value += subproblem_results.stage_objective
+            incoming_state_value = copy(subproblem_results.state)
+            push!(sampled_states, incoming_state_value)
+        finally
+            unlock(node.lock)
+        end
+        if isempty(node.children) ||
+           rand() < 1 - sum(child.probability for child in node.children)
+            # Either a leaf node, or we sampled the "dummy" leaf node because
+            # the probability of the children sums to less than one.
+            terminated = true
+            break
+        end
+        node_index = sample_noise(node.children)::T
+        if node_index in visited
+            break  # A cycle. The trajectory is resumed in a later iteration.
+        elseif 0 < pass.max_depth <= length(scenario_path)
+            break  # The depth limit. Ditto.
+        end
+    end
+    if !terminated
+        lock(pass.lock) do
+            push!(
+                pass.trajectories,
+                (node_index, incoming_state_value, cumulative_value),
+            )
+            return
+        end
+    end
+    return (
+        scenario_path = scenario_path,
+        sampled_states = sampled_states,
+        objective_states = NTuple{0,Float64}[],
+        belief_states = Tuple{Int,Dict{T,Float64}}[],
+        cumulative_value = terminated ? cumulative_value : NaN,
+    )
+end

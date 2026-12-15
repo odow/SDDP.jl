@@ -354,6 +354,145 @@ function test_LoggingForwardPass()
     return
 end
 
+function _cycle_model(probability)
+    # x.out = x.in + 1, and the stage objective is x.out.
+    graph = SDDP.LinearGraph(3)
+    SDDP.add_edge(graph, 3 => 1, probability)
+    return SDDP.PolicyGraph(
+        graph;
+        sense = :Max,
+        upper_bound = 1_000.0,
+        optimizer = HiGHS.Optimizer,
+    ) do node, stage
+        @variable(node, x, SDDP.State, initial_value = 0.0)
+        @constraint(node, x.out == x.in + 1)
+        @stageobjective(node, x.out)
+    end
+end
+
+function test_CycleForwardPass_resumes_after_cycle()
+    model = _cycle_model(1.0)
+    pass = SDDP.CycleForwardPass()
+    options = SDDP.Options(model, Dict(:x => 0.0); forward_pass = pass)
+    for k in 0:2
+        ret = SDDP.forward_pass(model, options, pass)
+        # Each call stops before re-visiting node 1, and the next call resumes
+        # with the state where the previous one stopped.
+        @test [node for (node, _) in ret.scenario_path] == [1, 2, 3]
+        @test [s[:x] for s in ret.sampled_states] == 3k .+ [1.0, 2.0, 3.0]
+        @test isnan(ret.cumulative_value)
+        @test length(pass.trajectories) == 1
+    end
+    return
+end
+
+function test_CycleForwardPass_max_depth()
+    model = _cycle_model(1.0)
+    pass = SDDP.CycleForwardPass(; max_depth = 2)
+    options = SDDP.Options(model, Dict(:x => 0.0); forward_pass = pass)
+    ret = SDDP.forward_pass(model, options, pass)
+    @test [node for (node, _) in ret.scenario_path] == [1, 2]
+    ret = SDDP.forward_pass(model, options, pass)
+    @test [node for (node, _) in ret.scenario_path] == [3, 1]
+    @test [s[:x] for s in ret.sampled_states] == [3.0, 4.0]
+    ret = SDDP.forward_pass(model, options, pass)
+    @test [node for (node, _) in ret.scenario_path] == [2, 3]
+    return
+end
+
+function test_CycleForwardPass_acyclic()
+    model = _cycle_model(0.0)
+    pass = SDDP.CycleForwardPass()
+    options = SDDP.Options(model, Dict(:x => 0.0); forward_pass = pass)
+    for _ in 1:2
+        # The trajectory terminates at node 3, so every call starts at the
+        # root with the initial state.
+        ret = SDDP.forward_pass(model, options, pass)
+        @test [node for (node, _) in ret.scenario_path] == [1, 2, 3]
+        @test [s[:x] for s in ret.sampled_states] == [1.0, 2.0, 3.0]
+        @test ret.cumulative_value == 6.0
+        @test isempty(pass.trajectories)
+    end
+    return
+end
+
+function test_CycleForwardPass_trajectory_cost()
+    Random.seed!(1234)
+    model = _cycle_model(0.5)
+    pass = SDDP.CycleForwardPass()
+    options = SDDP.Options(model, Dict(:x => 0.0); forward_pass = pass)
+    n_terminated = 0
+    total = 0.0
+    for _ in 1:100
+        ret = SDDP.forward_pass(model, options, pass)
+        # The trajectory continues across calls, so the stage objective
+        # (x.out) of the whole trajectory is the sum over all calls since the
+        # last termination.
+        total += sum(s[:x] for s in ret.sampled_states)
+        if !isnan(ret.cumulative_value)
+            @test ret.cumulative_value == total
+            total = 0.0
+            n_terminated += 1
+        end
+    end
+    @test n_terminated > 10
+    return
+end
+
+function test_CycleForwardPass_train()
+    Ω = [
+        (inflow = 0.0, demand = 7.5),
+        (inflow = 5.0, demand = 5),
+        (inflow = 10.0, demand = 2.5),
+    ]
+    graph = SDDP.Graph(
+        :root_node,
+        [:week],
+        [(:root_node => :week, 1.0), (:week => :week, 0.9)],
+    )
+    model = SDDP.PolicyGraph(
+        graph;
+        lower_bound = 0,
+        optimizer = HiGHS.Optimizer,
+    ) do sp, node
+        @variable(sp, 5.0 <= reservoir <= 15.0, SDDP.State, initial_value = 10)
+        @variables(sp, begin
+            thermal_generation >= 0
+            hydro_generation >= 0
+            spill >= 0
+            inflow
+            demand
+        end)
+        @constraints(
+            sp,
+            begin
+                reservoir.out == reservoir.in - hydro_generation - spill + inflow
+                hydro_generation + thermal_generation == demand
+            end
+        )
+        @stageobjective(sp, 10 * spill + thermal_generation)
+        SDDP.parameterize(sp, Ω) do ω
+            JuMP.fix(inflow, ω.inflow)
+            JuMP.fix(demand, ω.demand)
+            return
+        end
+    end
+    Random.seed!(1234)
+    SDDP.train(
+        model;
+        forward_pass = SDDP.CycleForwardPass(),
+        iteration_limit = 1_000,
+        print_level = 0,
+    )
+    # The optimal value is from docs/src/examples/infinite_horizon_hydro_thermal.jl
+    @test isapprox(SDDP.calculate_bound(model), 119.167; atol = 0.1)
+    log = model.most_recent_training_results.log
+    # A one-node cycle means one stage per iteration. On average, 1 in 10
+    # iterations ends a trajectory and reports a simulation value.
+    @test 50 < count(l -> !isnan(l.simulation_value), log) < 200
+    return
+end
+
 end  # module
 
 TestForwardPasses.runtests()
