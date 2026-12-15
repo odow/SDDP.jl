@@ -1,0 +1,232 @@
+<!--
+Copyright (c) 2017-26: Oscar Dowson and SDDP.jl contributors.
+
+This Source Code Form is subject to the terms of the Mozilla Public License,
+v2.0. If a copy of the MPL was not distributed with this file, You can obtain
+one at http://mozilla.org/MPL/2.0/.
+-->
+<!DOCTYPE html>
+<head>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.28.1/cytoscape.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/elkjs@0.9.3/lib/elk.bundled.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape-elk@2.1.0/dist/cytoscape-elk.min.js"></script>
+
+  <script src="https://cdn.jsdelivr.net/npm/layout-base/layout-base.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cose-base/cose-base.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape-fcose/cytoscape-fcose.js"></script>
+  <style>
+    #cy {width: 100vw; height: 100vh;}
+    #tooltip {
+      position: absolute;
+      display: none;
+      background: rgba(30, 30, 30, 0.9);
+      color: #fff;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-size: 13px;
+      pointer-events: none;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+      z-index: 999;
+      white-space: pre-line;
+    }
+  </style>
+</head>
+<body>
+  <div id="cy"></div>
+  <div id="tooltip"></div>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const tooltip = document.getElementById('tooltip');
+      const squigglyPhotonSvg = `data:image/svg+xml;utf8,` + encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+          <path d="M 5,5 Q 15,2 20,12 T 35,20 L 44,32" fill="none" stroke="#000" stroke-width="2"/>
+          <polygon points="48,36 38,33 44,25" fill="#000"/>
+        </svg>
+      `);
+      const cy = cytoscape({
+        container: document.getElementById('cy'),
+        elements: [
+          {data: {id: '(0, 0.0)', shape: 'ellipse', meta: 'x_forward[2] = 0.0\nx_forward[1] = 0.0\nx_stock = 0.0\nx_forward[3] = 0.0\nx_forward[4] = 0.0'}},
+{data: {id: '(1, 4.5819734982547455)', meta: 'Node: (1, 4.5819734982547455)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(2, 4.654648505612622)', meta: 'Node: (2, 4.654648505612622)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(3, 4.732612731479862)', meta: 'Node: (3, 4.732612731479862)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(4, 4.417428602236433)', meta: 'Node: (4, 4.417428602236433)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(4, 5.5954509129416055)', meta: 'Node: (4, 5.5954509129416055)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(5, 4.49837715399278)', meta: 'Node: (5, 4.49837715399278)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(5, 5.895373098304251)', meta: 'Node: (5, 5.895373098304251)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(6, 4.548883291735963)', meta: 'Node: (6, 4.548883291735963)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(6, 6.0908797058403685)', meta: 'Node: (6, 6.0908797058403685)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(7, 4.2189486351807695)', meta: 'Node: (7, 4.2189486351807695)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(7, 5.30652695938905)', meta: 'Node: (7, 5.30652695938905)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(7, 6.746585134405607)', meta: 'Node: (7, 6.746585134405607)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(8, 4.231113912560512)', meta: 'Node: (8, 4.231113912560512)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(8, 5.392140201400614)', meta: 'Node: (8, 5.392140201400614)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(8, 6.947713940817262)', meta: 'Node: (8, 6.947713940817262)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(9, 4.219317917652833)', meta: 'Node: (9, 4.219317917652833)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(9, 5.441155113074858)', meta: 'Node: (9, 5.441155113074858)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(9, 7.075195757042807)', meta: 'Node: (9, 7.075195757042807)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(10, 3.9135141735851984)', meta: 'Node: (10, 3.9135141735851984)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(10, 4.77104596566233)', meta: 'Node: (10, 4.77104596566233)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(10, 5.772921290889251)', meta: 'Node: (10, 5.772921290889251)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(10, 7.318609763945159)', meta: 'Node: (10, 7.318609763945159)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(11, 4.007050951464297)', meta: 'Node: (11, 4.007050951464297)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(11, 4.848372829098523)', meta: 'Node: (11, 4.848372829098523)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(11, 5.868285760604565)', meta: 'Node: (11, 5.868285760604565)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(11, 7.491780480383962)', meta: 'Node: (11, 7.491780480383962)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(12, 4.1377970072754335)', meta: 'Node: (12, 4.1377970072754335)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(12, 4.945490403957772)', meta: 'Node: (12, 4.945490403957772)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(12, 5.923330504778477)', meta: 'Node: (12, 5.923330504778477)\nNoise terms: 5', has_noise: true}},
+{data: {id: '(12, 7.534478655931275)', meta: 'Node: (12, 7.534478655931275)\nNoise terms: 5', has_noise: true}},
+{data: {id: 'edge_1', source: '(0, 0.0)', target: '(1, 4.5819734982547455)', meta: 'From: (0, 0.0)\nTo: (1, 4.5819734982547455)\nProbablity: 1.0'}},
+{data: {id: 'edge_2', source: '(1, 4.5819734982547455)', target: '(2, 4.654648505612622)', meta: 'From: (1, 4.5819734982547455)\nTo: (2, 4.654648505612622)\nProbablity: 1.0'}},
+{data: {id: 'edge_3', source: '(2, 4.654648505612622)', target: '(3, 4.732612731479862)', meta: 'From: (2, 4.654648505612622)\nTo: (3, 4.732612731479862)\nProbablity: 1.0'}},
+{data: {id: 'edge_4', source: '(3, 4.732612731479862)', target: '(4, 4.417428602236433)', meta: 'From: (3, 4.732612731479862)\nTo: (4, 4.417428602236433)\nProbablity: 0.6876'}},
+{data: {id: 'edge_5', source: '(3, 4.732612731479862)', target: '(4, 5.5954509129416055)', meta: 'From: (3, 4.732612731479862)\nTo: (4, 5.5954509129416055)\nProbablity: 0.3124'}},
+{data: {id: 'edge_6', source: '(4, 4.417428602236433)', target: '(5, 4.49837715399278)', meta: 'From: (4, 4.417428602236433)\nTo: (5, 4.49837715399278)\nProbablity: 0.9429901105293775'}},
+{data: {id: 'edge_7', source: '(4, 4.417428602236433)', target: '(5, 5.895373098304251)', meta: 'From: (4, 4.417428602236433)\nTo: (5, 5.895373098304251)\nProbablity: 0.05700988947062245'}},
+{data: {id: 'edge_8', source: '(4, 5.5954509129416055)', target: '(5, 4.49837715399278)', meta: 'From: (4, 5.5954509129416055)\nTo: (5, 4.49837715399278)\nProbablity: 0.35435339308578745'}},
+{data: {id: 'edge_9', source: '(4, 5.5954509129416055)', target: '(5, 5.895373098304251)', meta: 'From: (4, 5.5954509129416055)\nTo: (5, 5.895373098304251)\nProbablity: 0.6456466069142125'}},
+{data: {id: 'edge_10', source: '(5, 4.49837715399278)', target: '(6, 4.548883291735963)', meta: 'From: (5, 4.49837715399278)\nTo: (6, 4.548883291735963)\nProbablity: 0.9375576340403109'}},
+{data: {id: 'edge_11', source: '(5, 4.49837715399278)', target: '(6, 6.0908797058403685)', meta: 'From: (5, 4.49837715399278)\nTo: (6, 6.0908797058403685)\nProbablity: 0.062442365959689106'}},
+{data: {id: 'edge_12', source: '(5, 5.895373098304251)', target: '(6, 4.548883291735963)', meta: 'From: (5, 5.895373098304251)\nTo: (6, 4.548883291735963)\nProbablity: 0.2818596928185969'}},
+{data: {id: 'edge_13', source: '(5, 5.895373098304251)', target: '(6, 6.0908797058403685)', meta: 'From: (5, 5.895373098304251)\nTo: (6, 6.0908797058403685)\nProbablity: 0.7181403071814031'}},
+{data: {id: 'edge_14', source: '(6, 4.548883291735963)', target: '(7, 4.2189486351807695)', meta: 'From: (6, 4.548883291735963)\nTo: (7, 4.2189486351807695)\nProbablity: 0.5338635197537198'}},
+{data: {id: 'edge_15', source: '(6, 4.548883291735963)', target: '(7, 5.30652695938905)', meta: 'From: (6, 4.548883291735963)\nTo: (7, 5.30652695938905)\nProbablity: 0.45792714212416624'}},
+{data: {id: 'edge_16', source: '(6, 4.548883291735963)', target: '(7, 6.746585134405607)', meta: 'From: (6, 4.548883291735963)\nTo: (7, 6.746585134405607)\nProbablity: 0.008209338122113904'}},
+{data: {id: 'edge_17', source: '(6, 6.0908797058403685)', target: '(7, 4.2189486351807695)', meta: 'From: (6, 6.0908797058403685)\nTo: (7, 4.2189486351807695)\nProbablity: 0.0009074410163339383'}},
+{data: {id: 'edge_18', source: '(6, 6.0908797058403685)', target: '(7, 5.30652695938905)', meta: 'From: (6, 6.0908797058403685)\nTo: (7, 5.30652695938905)\nProbablity: 0.5916515426497277'}},
+{data: {id: 'edge_19', source: '(6, 6.0908797058403685)', target: '(7, 6.746585134405607)', meta: 'From: (6, 6.0908797058403685)\nTo: (7, 6.746585134405607)\nProbablity: 0.4074410163339383'}},
+{data: {id: 'edge_20', source: '(7, 4.2189486351807695)', target: '(8, 4.231113912560512)', meta: 'From: (7, 4.2189486351807695)\nTo: (8, 4.231113912560512)\nProbablity: 0.8273294908741594'}},
+{data: {id: 'edge_21', source: '(7, 4.2189486351807695)', target: '(8, 5.392140201400614)', meta: 'From: (7, 4.2189486351807695)\nTo: (8, 5.392140201400614)\nProbablity: 0.17267050912584053'}},
+{data: {id: 'edge_22', source: '(7, 4.2189486351807695)', target: '(8, 6.947713940817262)', meta: 'From: (7, 4.2189486351807695)\nTo: (8, 6.947713940817262)\nProbablity: 0.0'}},
+{data: {id: 'edge_23', source: '(7, 5.30652695938905)', target: '(8, 4.231113912560512)', meta: 'From: (7, 5.30652695938905)\nTo: (8, 4.231113912560512)\nProbablity: 0.1360279031596225'}},
+{data: {id: 'edge_24', source: '(7, 5.30652695938905)', target: '(8, 5.392140201400614)', meta: 'From: (7, 5.30652695938905)\nTo: (8, 5.392140201400614)\nProbablity: 0.8124743537135822'}},
+{data: {id: 'edge_25', source: '(7, 5.30652695938905)', target: '(8, 6.947713940817262)', meta: 'From: (7, 5.30652695938905)\nTo: (8, 6.947713940817262)\nProbablity: 0.05149774312679524'}},
+{data: {id: 'edge_26', source: '(7, 6.746585134405607)', target: '(8, 4.231113912560512)', meta: 'From: (7, 6.746585134405607)\nTo: (8, 4.231113912560512)\nProbablity: 0.0'}},
+{data: {id: 'edge_27', source: '(7, 6.746585134405607)', target: '(8, 5.392140201400614)', meta: 'From: (7, 6.746585134405607)\nTo: (8, 5.392140201400614)\nProbablity: 0.3388773388773389'}},
+{data: {id: 'edge_28', source: '(7, 6.746585134405607)', target: '(8, 6.947713940817262)', meta: 'From: (7, 6.746585134405607)\nTo: (8, 6.947713940817262)\nProbablity: 0.6611226611226612'}},
+{data: {id: 'edge_29', source: '(8, 4.231113912560512)', target: '(9, 4.219317917652833)', meta: 'From: (8, 4.231113912560512)\nTo: (9, 4.219317917652833)\nProbablity: 0.813777994157741'}},
+{data: {id: 'edge_30', source: '(8, 4.231113912560512)', target: '(9, 5.441155113074858)', meta: 'From: (8, 4.231113912560512)\nTo: (9, 5.441155113074858)\nProbablity: 0.186222005842259'}},
+{data: {id: 'edge_31', source: '(8, 4.231113912560512)', target: '(9, 7.075195757042807)', meta: 'From: (8, 4.231113912560512)\nTo: (9, 7.075195757042807)\nProbablity: 0.0'}},
+{data: {id: 'edge_32', source: '(8, 5.392140201400614)', target: '(9, 4.219317917652833)', meta: 'From: (8, 5.392140201400614)\nTo: (9, 4.219317917652833)\nProbablity: 0.11388611388611389'}},
+{data: {id: 'edge_33', source: '(8, 5.392140201400614)', target: '(9, 5.441155113074858)', meta: 'From: (8, 5.392140201400614)\nTo: (9, 5.441155113074858)\nProbablity: 0.8261738261738262'}},
+{data: {id: 'edge_34', source: '(8, 5.392140201400614)', target: '(9, 7.075195757042807)', meta: 'From: (8, 5.392140201400614)\nTo: (9, 7.075195757042807)\nProbablity: 0.059940059940059943'}},
+{data: {id: 'edge_35', source: '(8, 6.947713940817262)', target: '(9, 4.219317917652833)', meta: 'From: (8, 6.947713940817262)\nTo: (9, 4.219317917652833)\nProbablity: 0.0'}},
+{data: {id: 'edge_36', source: '(8, 6.947713940817262)', target: '(9, 5.441155113074858)', meta: 'From: (8, 6.947713940817262)\nTo: (9, 5.441155113074858)\nProbablity: 0.30777903043968435'}},
+{data: {id: 'edge_37', source: '(8, 6.947713940817262)', target: '(9, 7.075195757042807)', meta: 'From: (8, 6.947713940817262)\nTo: (9, 7.075195757042807)\nProbablity: 0.6922209695603156'}},
+{data: {id: 'edge_38', source: '(9, 4.219317917652833)', target: '(10, 3.9135141735851984)', meta: 'From: (9, 4.219317917652833)\nTo: (10, 3.9135141735851984)\nProbablity: 0.4755941732685919'}},
+{data: {id: 'edge_39', source: '(9, 4.219317917652833)', target: '(10, 4.77104596566233)', meta: 'From: (9, 4.219317917652833)\nTo: (10, 4.77104596566233)\nProbablity: 0.496805520061334'}},
+{data: {id: 'edge_40', source: '(9, 4.219317917652833)', target: '(10, 5.772921290889251)', meta: 'From: (9, 4.219317917652833)\nTo: (10, 5.772921290889251)\nProbablity: 0.027600306670074112'}},
+{data: {id: 'edge_41', source: '(9, 4.219317917652833)', target: '(10, 7.318609763945159)', meta: 'From: (9, 4.219317917652833)\nTo: (10, 7.318609763945159)\nProbablity: 0.0'}},
+{data: {id: 'edge_42', source: '(9, 5.441155113074858)', target: '(10, 3.9135141735851984)', meta: 'From: (9, 5.441155113074858)\nTo: (10, 3.9135141735851984)\nProbablity: 0.005799342741156002'}},
+{data: {id: 'edge_43', source: '(9, 5.441155113074858)', target: '(10, 4.77104596566233)', meta: 'From: (9, 5.441155113074858)\nTo: (10, 4.77104596566233)\nProbablity: 0.35994587280108253'}},
+{data: {id: 'edge_44', source: '(9, 5.441155113074858)', target: '(10, 5.772921290889251)', meta: 'From: (9, 5.441155113074858)\nTo: (10, 5.772921290889251)\nProbablity: 0.6098975449449062'}},
+{data: {id: 'edge_45', source: '(9, 5.441155113074858)', target: '(10, 7.318609763945159)', meta: 'From: (9, 5.441155113074858)\nTo: (10, 7.318609763945159)\nProbablity: 0.02435723951285521'}},
+{data: {id: 'edge_46', source: '(9, 7.075195757042807)', target: '(10, 3.9135141735851984)', meta: 'From: (9, 7.075195757042807)\nTo: (10, 3.9135141735851984)\nProbablity: 0.0'}},
+{data: {id: 'edge_47', source: '(9, 7.075195757042807)', target: '(10, 4.77104596566233)', meta: 'From: (9, 7.075195757042807)\nTo: (10, 4.77104596566233)\nProbablity: 0.0'}},
+{data: {id: 'edge_48', source: '(9, 7.075195757042807)', target: '(10, 5.772921290889251)', meta: 'From: (9, 7.075195757042807)\nTo: (10, 5.772921290889251)\nProbablity: 0.3916849015317287'}},
+{data: {id: 'edge_49', source: '(9, 7.075195757042807)', target: '(10, 7.318609763945159)', meta: 'From: (9, 7.075195757042807)\nTo: (10, 7.318609763945159)\nProbablity: 0.6083150984682714'}},
+{data: {id: 'edge_50', source: '(10, 3.9135141735851984)', target: '(11, 4.007050951464297)', meta: 'From: (10, 3.9135141735851984)\nTo: (11, 4.007050951464297)\nProbablity: 0.8455843469063987'}},
+{data: {id: 'edge_51', source: '(10, 3.9135141735851984)', target: '(11, 4.848372829098523)', meta: 'From: (10, 3.9135141735851984)\nTo: (11, 4.848372829098523)\nProbablity: 0.15441565309360128'}},
+{data: {id: 'edge_52', source: '(10, 3.9135141735851984)', target: '(11, 5.868285760604565)', meta: 'From: (10, 3.9135141735851984)\nTo: (11, 5.868285760604565)\nProbablity: 0.0'}},
+{data: {id: 'edge_53', source: '(10, 3.9135141735851984)', target: '(11, 7.491780480383962)', meta: 'From: (10, 3.9135141735851984)\nTo: (11, 7.491780480383962)\nProbablity: 0.0'}},
+{data: {id: 'edge_54', source: '(10, 4.77104596566233)', target: '(11, 4.007050951464297)', meta: 'From: (10, 4.77104596566233)\nTo: (11, 4.007050951464297)\nProbablity: 0.162900683131897'}},
+{data: {id: 'edge_55', source: '(10, 4.77104596566233)', target: '(11, 4.848372829098523)', meta: 'From: (10, 4.77104596566233)\nTo: (11, 4.848372829098523)\nProbablity: 0.6910141881240147'}},
+{data: {id: 'edge_56', source: '(10, 4.77104596566233)', target: '(11, 5.868285760604565)', meta: 'From: (10, 4.77104596566233)\nTo: (11, 5.868285760604565)\nProbablity: 0.14608512874408827'}},
+{data: {id: 'edge_57', source: '(10, 4.77104596566233)', target: '(11, 7.491780480383962)', meta: 'From: (10, 4.77104596566233)\nTo: (11, 7.491780480383962)\nProbablity: 0.0'}},
+{data: {id: 'edge_58', source: '(10, 5.772921290889251)', target: '(11, 4.007050951464297)', meta: 'From: (10, 5.772921290889251)\nTo: (11, 4.007050951464297)\nProbablity: 0.0'}},
+{data: {id: 'edge_59', source: '(10, 5.772921290889251)', target: '(11, 4.848372829098523)', meta: 'From: (10, 5.772921290889251)\nTo: (11, 4.848372829098523)\nProbablity: 0.18420325876829605'}},
+{data: {id: 'edge_60', source: '(10, 5.772921290889251)', target: '(11, 5.868285760604565)', meta: 'From: (10, 5.772921290889251)\nTo: (11, 5.868285760604565)\nProbablity: 0.7644297155481911'}},
+{data: {id: 'edge_61', source: '(10, 5.772921290889251)', target: '(11, 7.491780480383962)', meta: 'From: (10, 5.772921290889251)\nTo: (11, 7.491780480383962)\nProbablity: 0.05136702568351284'}},
+{data: {id: 'edge_62', source: '(10, 7.318609763945159)', target: '(11, 4.007050951464297)', meta: 'From: (10, 7.318609763945159)\nTo: (11, 4.007050951464297)\nProbablity: 0.0'}},
+{data: {id: 'edge_63', source: '(10, 7.318609763945159)', target: '(11, 4.848372829098523)', meta: 'From: (10, 7.318609763945159)\nTo: (11, 4.848372829098523)\nProbablity: 0.0'}},
+{data: {id: 'edge_64', source: '(10, 7.318609763945159)', target: '(11, 5.868285760604565)', meta: 'From: (10, 7.318609763945159)\nTo: (11, 5.868285760604565)\nProbablity: 0.31085043988269795'}},
+{data: {id: 'edge_65', source: '(10, 7.318609763945159)', target: '(11, 7.491780480383962)', meta: 'From: (10, 7.318609763945159)\nTo: (11, 7.491780480383962)\nProbablity: 0.6891495601173021'}},
+{data: {id: 'edge_66', source: '(11, 4.007050951464297)', target: '(12, 4.945490403957772)', meta: 'From: (11, 4.007050951464297)\nTo: (12, 4.945490403957772)\nProbablity: 0.11401532221721496'}},
+{data: {id: 'edge_67', source: '(11, 4.007050951464297)', target: '(12, 4.1377970072754335)', meta: 'From: (11, 4.007050951464297)\nTo: (12, 4.1377970072754335)\nProbablity: 0.885984677782785'}},
+{data: {id: 'edge_68', source: '(11, 4.007050951464297)', target: '(12, 5.923330504778477)', meta: 'From: (11, 4.007050951464297)\nTo: (12, 5.923330504778477)\nProbablity: 0.0'}},
+{data: {id: 'edge_69', source: '(11, 4.007050951464297)', target: '(12, 7.534478655931275)', meta: 'From: (11, 4.007050951464297)\nTo: (12, 7.534478655931275)\nProbablity: 0.0'}},
+{data: {id: 'edge_70', source: '(11, 4.848372829098523)', target: '(12, 4.945490403957772)', meta: 'From: (11, 4.848372829098523)\nTo: (12, 4.945490403957772)\nProbablity: 0.6221788799108386'}},
+{data: {id: 'edge_71', source: '(11, 4.848372829098523)', target: '(12, 4.1377970072754335)', meta: 'From: (11, 4.848372829098523)\nTo: (12, 4.1377970072754335)\nProbablity: 0.2237392031206464'}},
+{data: {id: 'edge_72', source: '(11, 4.848372829098523)', target: '(12, 5.923330504778477)', meta: 'From: (11, 4.848372829098523)\nTo: (12, 5.923330504778477)\nProbablity: 0.15408191696851492'}},
+{data: {id: 'edge_73', source: '(11, 4.848372829098523)', target: '(12, 7.534478655931275)', meta: 'From: (11, 4.848372829098523)\nTo: (12, 7.534478655931275)\nProbablity: 0.0'}},
+{data: {id: 'edge_74', source: '(11, 5.868285760604565)', target: '(12, 4.945490403957772)', meta: 'From: (11, 5.868285760604565)\nTo: (12, 4.945490403957772)\nProbablity: 0.19032805429864252'}},
+{data: {id: 'edge_75', source: '(11, 5.868285760604565)', target: '(12, 4.1377970072754335)', meta: 'From: (11, 5.868285760604565)\nTo: (12, 4.1377970072754335)\nProbablity: 0.001414027149321267'}},
+{data: {id: 'edge_76', source: '(11, 5.868285760604565)', target: '(12, 5.923330504778477)', meta: 'From: (11, 5.868285760604565)\nTo: (12, 5.923330504778477)\nProbablity: 0.7358597285067874'}},
+{data: {id: 'edge_77', source: '(11, 5.868285760604565)', target: '(12, 7.534478655931275)', meta: 'From: (11, 5.868285760604565)\nTo: (12, 7.534478655931275)\nProbablity: 0.07239819004524888'}},
+{data: {id: 'edge_78', source: '(11, 7.491780480383962)', target: '(12, 4.945490403957772)', meta: 'From: (11, 7.491780480383962)\nTo: (12, 4.945490403957772)\nProbablity: 0.0'}},
+{data: {id: 'edge_79', source: '(11, 7.491780480383962)', target: '(12, 4.1377970072754335)', meta: 'From: (11, 7.491780480383962)\nTo: (12, 4.1377970072754335)\nProbablity: 0.0'}},
+{data: {id: 'edge_80', source: '(11, 7.491780480383962)', target: '(12, 5.923330504778477)', meta: 'From: (11, 7.491780480383962)\nTo: (12, 5.923330504778477)\nProbablity: 0.27896341463414637'}},
+{data: {id: 'edge_81', source: '(11, 7.491780480383962)', target: '(12, 7.534478655931275)', meta: 'From: (11, 7.491780480383962)\nTo: (12, 7.534478655931275)\nProbablity: 0.7210365853658537'}},
+        ],
+        layout: {
+          name: 'elk',
+          elk: {
+            'algorithm': 'layered',
+            'elk.layered.wrapping.strategy': 'MULTI_EDGE',
+            'elk.layered.cycleBreaking.strategy': 'MODEL_ORDER',
+            'elk.aspectRatio': 2,
+            'elk.layered.spacing.nodeNodeBetweenLayers': 30,
+            'elk.spacing.nodeNode': 100,
+            'elk.spacing.edgeEdge': 20,
+            'elk.spacing.edgeNode': 50
+          }
+        },
+        style: [{
+          selector: 'node',
+          style: {
+            'shape': 'rectangle',
+            'background-color': '#fff',
+            'border-width': 1,
+            'text-valign': 'center',
+            'text-halign': 'center',
+          }
+        }, {
+          selector: 'edge',
+          style: {
+            'width': 1,
+            'line-color': '#000',
+            'curve-style': 'bezier',
+            'target-arrow-shape': 'triangle',
+            'target-arrow-color': '#000',
+          },
+        }, {
+          selector: 'node[shape]', style: {'shape': 'data(shape)'}
+        }, {
+          selector: 'node[?has_noise]',
+          style: {
+            'background-image': squigglyPhotonSvg,
+            'background-clip': 'none',
+            'bounds-expansion': 30,
+            'background-position-x': '-30px',
+            'background-position-y': '-25px',
+            'background-width': '45px',
+            'background-height': '45px',
+            'background-repeat': 'no-repeat'
+          }
+        }]
+      });
+      function showTooltip(evt) {
+        if (evt.target.data('meta')) {
+          tooltip.innerText = evt.target.data('meta');
+          tooltip.style.display = 'block';
+          tooltip.style.left = evt.renderedPosition.x + 15 + 'px';
+          tooltip.style.top = evt.renderedPosition.y + 15 + 'px';
+        }
+      }
+      function moveTooltip(evt) {
+        if (tooltip.style.display === 'block') {
+          tooltip.style.left = evt.renderedPosition.x + 15 + 'px';
+          tooltip.style.top = evt.renderedPosition.y + 15 + 'px';
+        }
+      }
+      function hideTooltip() {
+        tooltip.style.display = 'none';
+      }
+      cy.on('mouseover', 'node, edge', showTooltip);
+      cy.on('mousemove', 'node, edge', moveTooltip);
+      cy.on('mouseout', 'node, edge', hideTooltip);
+    });
+  </script>
+</body>
+</html>
