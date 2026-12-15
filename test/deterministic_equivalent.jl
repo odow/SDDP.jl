@@ -314,9 +314,8 @@ function test_deterministic_equivalent_linear_scaling_time()
         end
         @stageobjective(sp, 50 * r)
     end
-    time = @elapsed SDDP.deterministic_equivalent(model)
-    @test time < 10
-    @test num_variables(d) == 177138
+    det_equiv = SDDP.deterministic_equivalent(model; time_limit = 10)
+    @test num_variables(det_equiv) == 177138
     return
 end
 
