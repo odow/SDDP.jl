@@ -232,7 +232,7 @@ function set_objective(node::Node{T}) where {T}
                 objective_state_component +
                 belief_state_component +
                 bellman_term(node.bellman_function)
-            )
+            ),
         )
     end
     node.stage_objective_set = true

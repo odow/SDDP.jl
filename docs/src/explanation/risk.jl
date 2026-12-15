@@ -796,7 +796,7 @@ function backward_pass(
                             dVdx[k] * (x.out - outgoing_states[k]) for
                             (k, x) in node.states
                         ),
-                    )
+                    ),
                 )
                 ## Add the objective value to Z:
                 push!(V_ω, V)
