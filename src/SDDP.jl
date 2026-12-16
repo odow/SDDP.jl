@@ -72,4 +72,8 @@ include("Inner.jl")
 include("Experimental.jl")
 include("MSPFormat.jl")
 
+# Experimental solver for end-of-horizon CVaR.
+include("global_cvar_baucke.jl")
+include("global_cvar_policy.jl")
+
 end

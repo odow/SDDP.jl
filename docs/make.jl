@@ -215,6 +215,7 @@ Documenter.makedocs(;
             "guides/access_previous_variables.md",
             "guides/add_a_multidimensional_state_variable.md",
             "guides/add_a_risk_measure.md",
+            "guides/global_cvar.md",
             "guides/add_integrality.md",
             "guides/add_multidimensional_noise.md",
             "guides/add_noise_in_the_constraint_matrix.md",
