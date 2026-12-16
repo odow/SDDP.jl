@@ -298,6 +298,27 @@ function test_copy_and_replace_error()
     return
 end
 
+function test_deterministic_equivalent_linear_scaling_time()
+    model = SDDP.LinearPolicyGraph(;
+        stages = 9,
+        sense = :Min,
+        lower_bound = 0.0,
+    ) do sp, t
+        @variable(sp, 0 <= s <= 100, SDDP.State, initial_value = 40)
+        @variable(sp, 0 <= r <= 25)
+        @variable(sp, spill >= 0)
+        @variable(sp, w)
+        @constraint(sp, s.out == s.in + w - r - spill)
+        SDDP.parameterize(sp, [5.0, 10.0, 16.0], [0.3, 0.4, 0.3]) do ω
+            return JuMP.fix(w, ω)
+        end
+        @stageobjective(sp, 50 * r)
+    end
+    det_equiv = SDDP.deterministic_equivalent(model; time_limit = 10)
+    @test num_variables(det_equiv) == 177138
+    return
+end
+
 end  # module
 
 TestDeterministicEquivalent.runtests()
