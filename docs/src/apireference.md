@@ -102,6 +102,19 @@ SDDP.numerical_stability_report
 SDDP.train
 ```
 
+## Experimental global CVaR
+
+See [Global CVaR of total cost (experimental)](guides/global_cvar.md) for the
+model assumptions, interpretation of bounds and policy evaluation.
+
+```@docs
+SDDP.train_global_cvar
+SDDP.recover_global_cvar_policy
+SDDP.simulate_global_cvar
+SDDP.evaluate_global_cvar_policy
+SDDP.global_cvar_statistics
+```
+
 ## `termination_status`
 ```@docs
 SDDP.termination_status

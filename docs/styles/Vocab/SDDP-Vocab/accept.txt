@@ -14,13 +14,17 @@ hasard
 Haywards
 infeasibilities
 kwargs
+minimax
 multistock
 [Mm]ultithread(ed|ing)
 [Nn]ewsvendor
+nonanticipative
+nonterminal
 parameteriz(es|ing)
 performant
 preprint
 presolve
+quantile
 Pukaki
 Rethrow
 scalings
@@ -51,6 +55,7 @@ Porteus
 Putterman
 Wasserstein
 Xpress
+Zakeri
 
 MWh
 
